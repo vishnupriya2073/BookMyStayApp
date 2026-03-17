@@ -1,7 +1,6 @@
 import java.util.*;
 
 abstract class Room {
-
     protected String type;
     protected int beds;
     protected int size;
@@ -19,99 +18,149 @@ abstract class Room {
     }
 
     public void displayDetails(int available) {
-        System.out.println(type + " Room:");
+        System.out.println(type + " Room");
         System.out.println("Beds: " + beds);
         System.out.println("Size: " + size + " sqft");
-        System.out.println("Price per night: " + pricePerNight);
+        System.out.println("Price: " + pricePerNight);
         System.out.println("Available: " + available);
         System.out.println();
     }
 }
 
-
 class SingleRoom extends Room {
-
     public SingleRoom() {
-        super("Single", 1, 250, 1500);
+        super("Single",1,250,1500);
     }
 }
 
 class DoubleRoom extends Room {
-
     public DoubleRoom() {
-        super("Double", 2, 400, 2500);
+        super("Double",2,400,2500);
     }
 }
 
 class SuiteRoom extends Room {
-
     public SuiteRoom() {
-        super("Suite", 3, 750, 5000);
+        super("Suite",3,750,5000);
     }
 }
 
+class InventoryService {
+    private HashMap<String,Integer> inventory = new HashMap<>();
 
-class RoomInventory {
-
-    private HashMap<String, Integer> inventory;
-
-    public RoomInventory() {
-        inventory = new HashMap<>();
-    }
-
-    public void registerRoom(String type, int count) {
-        inventory.put(type, count);
+    public void registerRoom(String type,int count) {
+        inventory.put(type,count);
     }
 
     public int getAvailability(String type) {
-        return inventory.getOrDefault(type, 0);
+        return inventory.getOrDefault(type,0);
     }
 
-    public Map<String, Integer> getInventory() {
-        return inventory;
+    public boolean allocateRoom(String type) {
+        int current = inventory.getOrDefault(type,0);
+        if(current<=0) return false;
+        inventory.put(type,current-1);
+        return true;
+    }
+
+    public void displayInventory() {
+        for(String key:inventory.keySet()) {
+            System.out.println(key+" rooms available: "+inventory.get(key));
+        }
     }
 }
 
+class Reservation {
+    private String guestName;
+    private String roomType;
 
-class SearchService {
+    public Reservation(String guestName,String roomType) {
+        this.guestName=guestName;
+        this.roomType=roomType;
+    }
 
-    public void searchAvailableRooms(List<Room> rooms, RoomInventory inventory) {
+    public String getGuestName() {
+        return guestName;
+    }
 
-        System.out.println("\nAvailable Rooms:\n");
+    public String getRoomType() {
+        return roomType;
+    }
+}
 
-        for (Room room : rooms) {
+class BookingRequestQueue {
+    private Queue<Reservation> queue = new LinkedList<>();
 
-            int available = inventory.getAvailability(room.getType());
+    public void addRequest(Reservation r) {
+        queue.add(r);
+    }
 
-            // Filter unavailable rooms
-            if (available > 0) {
-                room.displayDetails(available);
+    public Reservation nextRequest() {
+        return queue.poll();
+    }
+
+    public boolean hasRequests() {
+        return !queue.isEmpty();
+    }
+}
+
+class BookingService {
+    private InventoryService inventory;
+    private Set<String> assignedRooms = new HashSet<>();
+    private int idCounter = 1;
+
+    public BookingService(InventoryService inventory) {
+        this.inventory = inventory;
+    }
+
+    private String generateRoomId(String type) {
+        String id = type + "-" + idCounter++;
+        assignedRooms.add(id);
+        return id;
+    }
+
+    public void processQueue(BookingRequestQueue queue) {
+        while(queue.hasRequests()) {
+            Reservation r = queue.nextRequest();
+            String type = r.getRoomType();
+
+            if(inventory.getAvailability(type)>0) {
+                boolean allocated = inventory.allocateRoom(type);
+                if(allocated) {
+                    String roomId = generateRoomId(type);
+                    System.out.println("Reservation confirmed for "+r.getGuestName()+" Room ID: "+roomId);
+                }
+            } else {
+                System.out.println("Reservation failed for "+r.getGuestName()+" No "+type+" rooms available");
             }
         }
     }
 }
 
-
 public class UseCaseHotelBookingApp {
-
     public static void main(String[] args) {
 
         List<Room> rooms = new ArrayList<>();
-
         rooms.add(new SingleRoom());
         rooms.add(new DoubleRoom());
         rooms.add(new SuiteRoom());
 
-        RoomInventory inventory = new RoomInventory();
+        InventoryService inventory = new InventoryService();
+        inventory.registerRoom("Single",2);
+        inventory.registerRoom("Double",1);
+        inventory.registerRoom("Suite",1);
 
-        inventory.registerRoom("Single", 5);
-        inventory.registerRoom("Double", 3);
-        inventory.registerRoom("Suite", 2);
+        BookingRequestQueue queue = new BookingRequestQueue();
+        queue.addRequest(new Reservation("Akshay","Single"));
+        queue.addRequest(new Reservation("Ravi","Double"));
+        queue.addRequest(new Reservation("Meena","Single"));
+        queue.addRequest(new Reservation("Arun","Suite"));
 
-        SearchService searchService = new SearchService();
+        BookingService bookingService = new BookingService(inventory);
 
-        System.out.println("Guest searches for available rooms...");
+        bookingService.processQueue(queue);
 
-        searchService.searchAvailableRooms(rooms, inventory);
+        System.out.println();
+        inventory.displayInventory();
     }
 }
